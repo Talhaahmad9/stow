@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   Modal,
   Platform,
@@ -8,7 +8,12 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { getDefaultReminderTime, formatReminderTime } from "../../features/reminders/reminder-utils";
+import {
+  formatReminderTime,
+  fromPickerDate,
+  getDefaultReminderTime,
+  toPickerDate,
+} from "../../features/reminders/reminder-utils";
 import { useCssVariables } from "../../hooks/useCssVariables";
 
 export interface ReminderSheetProps {
@@ -37,41 +42,48 @@ function padTimeInputOnBlur(value: string, maximum: number): string {
 
 type Period = "AM" | "PM";
 
-export function ReminderSheet({
-  visible,
+export function ReminderSheet({ visible, onDismiss, ...rest }: ReminderSheetProps) {
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onDismiss}
+    >
+      {/* Modal mounts its children on open, so each opening starts from fresh state. */}
+      <ReminderSheetContent onDismiss={onDismiss} {...rest} />
+    </Modal>
+  );
+}
+
+function ReminderSheetContent({
   currentReminder,
   onConfirm,
   onRemove,
   onDismiss,
-}: ReminderSheetProps) {
-  const [selectedDate, setSelectedDate] = useState<Date>(() =>
-    buildInitialDate(currentReminder),
+}: Omit<ReminderSheetProps, "visible">) {
+  const [initialDate] = useState<Date>(() => buildInitialDate(currentReminder));
+  // Must not change while the sheet is open: a new initialDate makes the native
+  // picker rebuild its state, and its month heading stops following the days.
+  const [pickerInitialDate] = useState<string>(() =>
+    toPickerDate(initialDate).toISOString(),
   );
-  const [hourInput, setHourInput] = useState("");
-  const [minuteInput, setMinuteInput] = useState("");
-  const [period, setPeriod] = useState<Period>("AM");
+  const [selectedDate, setSelectedDate] = useState<Date>(initialDate);
+  const [hourInput, setHourInput] = useState(() =>
+    String(initialDate.getHours() % 12 || 12),
+  );
+  const [minuteInput, setMinuteInput] = useState(() =>
+    String(initialDate.getMinutes()).padStart(2, "0"),
+  );
+  const [period, setPeriod] = useState<Period>(() =>
+    initialDate.getHours() >= 12 ? "PM" : "AM",
+  );
   const [focusedInput, setFocusedInput] = useState<"hour" | "minute" | null>(
     null,
   );
   const [confirming, setConfirming] = useState(false);
 
   const colors = useCssVariables();
-
-  // Reset state each time the sheet opens
-  useEffect(() => {
-    if (visible) {
-      const initial = buildInitialDate(currentReminder);
-      const hours24 = initial.getHours();
-      const hours12 = hours24 % 12 || 12;
-
-      setSelectedDate(initial);
-      setHourInput(String(hours12));
-      setMinuteInput(String(initial.getMinutes()).padStart(2, "0"));
-      setPeriod(hours24 >= 12 ? "PM" : "AM");
-      setFocusedInput(null);
-      setConfirming(false);
-    }
-  }, [visible, currentReminder]);
 
   const composedTimestamp = useCallback((): number | null => {
     const hour = Number(hourInput);
@@ -166,12 +178,7 @@ export function ReminderSheet({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onDismiss}
-    >
+    <>
       {/* Backdrop: separate Pressable so touches inside the sheet are not caught */}
       <Pressable
         style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.40)" }}
@@ -197,22 +204,23 @@ export function ReminderSheet({
             <View style={{ width: 64 }} />
           </View>
 
-          <ScrollView className="px-4 py-4" keyboardShouldPersistTaps="handled">
+          <ScrollView className="py-4" keyboardShouldPersistTaps="handled">
             {/* Date picker */}
             {Platform.OS === "android" && DatePicker && Host ? (
               <>
-                <Text className="mb-2 font-sans text-sm text-foreground-muted">
+                <Text className="mb-2 px-4 font-sans text-sm text-foreground-muted">
                   Date
                 </Text>
-                <View className="mb-4 overflow-hidden rounded-xl">
+                {/* Full width: the native calendar needs at least 360dp. */}
+                <View className="mb-4">
                   <Host
                     matchContents={{ vertical: true }}
                     style={{ width: "100%" }}
                   >
                     <DatePicker
                       displayedComponents="date"
-                      initialDate={selectedDate.toISOString()}
-                      onDateSelected={setSelectedDate}
+                      initialDate={pickerInitialDate}
+                      onDateSelected={(date) => setSelectedDate(fromPickerDate(date))}
                       variant="picker"
                       showVariantToggle={false}
                       selectableDates={{ start: today }}
@@ -221,10 +229,10 @@ export function ReminderSheet({
                   </Host>
                 </View>
 
-                <Text className="mb-2 font-sans text-sm text-foreground-muted">
+                <Text className="mb-2 px-4 font-sans text-sm text-foreground-muted">
                   Time
                 </Text>
-                <View className="mb-4 flex-row items-center justify-center gap-3">
+                <View className="mb-4 flex-row items-center justify-center gap-3 px-4">
                   <TextInput
                     value={hourInput}
                     onChangeText={(value) => setHourInput(sanitizeTimeInput(value))}
@@ -306,13 +314,13 @@ export function ReminderSheet({
                   </View>
                 </View>
                 {isInvalid && (
-                  <Text className="mb-4 font-sans text-sm text-danger">
+                  <Text className="mb-4 px-4 font-sans text-sm text-danger">
                     Enter a valid time.
                   </Text>
                 )}
               </>
             ) : (
-              <View className="mb-4 rounded-xl border border-border bg-surface-muted p-4">
+              <View className="mx-4 mb-4 rounded-xl border border-border bg-surface-muted p-4">
                 <Text className="font-sans text-sm text-foreground-muted">
                   Native date/time picker is only available on Android in this build.
                 </Text>
@@ -320,7 +328,7 @@ export function ReminderSheet({
             )}
 
             {/* Summary */}
-            <View className="mb-4 rounded-xl bg-accent-soft px-4 py-3">
+            <View className="mx-4 mb-4 rounded-xl bg-accent-soft px-4 py-3">
               <Text className="font-sans text-sm text-foreground-muted">
                 Reminder scheduled for
               </Text>
@@ -339,7 +347,7 @@ export function ReminderSheet({
                 onPress={onRemove}
                 accessibilityRole="button"
                 accessibilityLabel="Remove reminder"
-                className="mb-4 rounded-xl border border-danger bg-danger-soft px-4 py-3 active:opacity-80"
+                className="mx-4 mb-4 rounded-xl border border-danger bg-danger-soft px-4 py-3 active:opacity-80"
               >
                 <Text className="text-center font-sans-medium text-danger">
                   Remove reminder
@@ -372,6 +380,6 @@ export function ReminderSheet({
           </View>
         </View>
       </View>
-    </Modal>
+    </>
   );
 }

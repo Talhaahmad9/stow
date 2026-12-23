@@ -30,3 +30,21 @@ export function formatReminderTime(reminderAt: number): string {
   }
   return `${day} ${month}, ${formattedTime}`;
 }
+
+/**
+ * The Android date picker reads and returns calendar days as UTC midnight.
+ * These two keep the calendar day the same when moving between it and local time.
+ */
+export function toPickerDate(local: Date): Date {
+  return new Date(
+    Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()),
+  );
+}
+
+export function fromPickerDate(picked: Date): Date {
+  return new Date(
+    picked.getUTCFullYear(),
+    picked.getUTCMonth(),
+    picked.getUTCDate(),
+  );
+}

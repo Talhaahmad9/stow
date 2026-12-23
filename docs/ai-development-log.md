@@ -1,5 +1,13 @@
 # AI Development Log
 
+### 2026-12-23 — Reminder calendar corrections
+
+- **Scope/files:** Fixed the reminder calendar in `src/components/composer/reminder-sheet.tsx` and `src/features/reminders/reminder-utils.ts`, the Inbox loading text in `src/app/index.tsx`, and the outdated feature description in `README.md`.
+- **Day shift:** The native picker works in UTC days, but it was given a local time. In UTC+5, a reminder from 12:00 to 4:59 AM reopened on the day before. The calendar day is now converted explicitly in both directions.
+- **Month heading:** Each pick was passed back as `initialDate`, which made the picker rebuild its state while the grid stayed as it was. `initialDate` is now set once per opening.
+- **Saturday column:** The picker needs at least 360dp, but the sheet padding left 328dp on a 360dp phone. The calendar now uses the full sheet width.
+- **Verification:** `npx tsc --noEmit` passed. The date conversion was run in several time zones. Physical Android verification of the calendar is pending. No dependency or schema changes were made.
+
 ### 2026-09-14 — Android APK configuration
 
 - Locked the Android application ID to `me.talhaahmad.stow` and added an internal-distribution `preview` EAS profile that explicitly produces an installable APK. EAS project linking, signing credentials, cloud build, installation, and physical-device verification remain pending.

@@ -217,7 +217,7 @@ export default function Index() {
           {loading ? (
             <View className="flex-1 items-start justify-center">
               <Text className="font-sans text-foreground-muted">
-                Loading\u2026
+                Loading…
               </Text>
             </View>
           ) : error ? (
